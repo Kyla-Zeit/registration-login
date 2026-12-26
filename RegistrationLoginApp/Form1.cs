@@ -15,8 +15,6 @@ namespace RegistrationLoginApp
 {
     public partial class frmMain : Form
     {
-        //static string connString = "Data Source=DESKTOP-B4A7 3HM\\SQLEXPRESS;Initial Catalog=UserRegistration;Integrated Security=True";
-
         static string connString = ConfigurationManager.ConnectionStrings["RegistrationLoginApp.Properties.Settings.UserRegistrationConnectionString"].ConnectionString;
 
         SqlConnection conn = new SqlConnection(connString);
@@ -41,35 +39,51 @@ namespace RegistrationLoginApp
 
         private void btnRegister_Click(object sender, EventArgs e)
         {
-            if (txtUsername.Text == "")
+            string username = txtUsername.Text.Trim();
+
+            if (username == "" || txtPassword.Text == "")
             {
                 MessageBox.Show("Enter all fields");
-
                 txtPassword.Clear();
                 txtConfirmPassword.Clear();
                 txtUsername.Focus();
+                return;
             }
 
-            else if (txtPassword.Text == txtConfirmPassword.Text)
-            {
-                conn.Open();
-
-                string register = $"INSERT INTO tbl_users VALUES ('{txtUsername.Text}', '{txtPassword.Text}')";
-
-                cmd = new SqlCommand(register, conn);
-                cmd.ExecuteNonQuery();                
-
-                MessageBox.Show("Your account has been created");
-            }
-            else
+            if (txtPassword.Text != txtConfirmPassword.Text)
             {
                 txtPassword.Text = "";
                 txtConfirmPassword.Text = "";
                 MessageBox.Show("Passwords do not match");
-
                 txtPassword.Focus();
+                return;
             }
-            conn.Close();
+
+            try
+            {
+                using (SqlConnection connection = new SqlConnection(connString))
+                using (SqlCommand command = new SqlCommand(
+                    "INSERT INTO tbl_users (Username, Password) VALUES (@username, @password)", connection))
+                {
+                    command.Parameters.AddWithValue("@username", username);
+                    command.Parameters.AddWithValue("@password", PasswordHasher.HashPassword(txtPassword.Text));
+                    connection.Open();
+                    command.ExecuteNonQuery();
+                }
+
+                MessageBox.Show("Your account has been created");
+                txtPassword.Clear();
+                txtConfirmPassword.Clear();
+            }
+            catch (SqlException ex) when (ex.Number == 2627 || ex.Number == 2601)
+            {
+                MessageBox.Show("That username is already taken");
+                txtUsername.Focus();
+            }
+            catch (SqlException)
+            {
+                MessageBox.Show("Could not reach the database. Check the connection string in App.config and that the UserRegistration database exists (see users.sql).");
+            }
         }
 
         private void txtPassword_TextChanged(object sender, EventArgs e)
