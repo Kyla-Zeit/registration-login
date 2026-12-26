@@ -32,34 +32,48 @@ namespace RegistrationLoginApp
 
         private void btnLogin_Click(object sender, EventArgs e)
         {
-            conn.Open();
+            string username = txtUsername.Text.Trim();
 
-            string login = $"SELECT * FROM tbl_users WHERE username = '{txtUsername.Text}' AND password = '{txtPassword.Text}'";
-            cmd = new SqlCommand(login, conn);
-
-            SqlDataReader reader = cmd.ExecuteReader();
-
-            bool userExists = false;
-
-            while (reader.Read())
-            {
-                userExists = true;
-                MessageBox.Show("Logging in...");
-            }
-            if (txtUsername.Text == "" && txtPassword.Text == "")
+            if (username == "" || txtPassword.Text == "")
             {
                 MessageBox.Show("Enter all fields");
+                return;
             }
-            else if (!userExists)
+
+            string storedHash = null;
+
+            try
+            {
+                using (SqlConnection connection = new SqlConnection(connString))
+                using (SqlCommand command = new SqlCommand(
+                    "SELECT Password FROM tbl_users WHERE Username = @username", connection))
+                {
+                    command.Parameters.AddWithValue("@username", username);
+                    connection.Open();
+                    object result = command.ExecuteScalar();
+                    if (result != null && result != DBNull.Value)
+                    {
+                        storedHash = result.ToString();
+                    }
+                }
+            }
+            catch (SqlException)
+            {
+                MessageBox.Show("Could not reach the database. Check the connection string in App.config and that the UserRegistration database exists (see users.sql).");
+                return;
+            }
+
+            if (storedHash != null && PasswordHasher.VerifyPassword(txtPassword.Text, storedHash))
+            {
+                MessageBox.Show("Logging in...");
+            }
+            else
             {
                 MessageBox.Show("Invalid username/password");
-
                 txtUsername.Clear();
                 txtPassword.Clear();
-
                 txtUsername.Focus();
             }
-            conn.Close();
         }
 
         private void lblRegister_Click(object sender, EventArgs e)
